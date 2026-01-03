@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AMC CSV → Excel（文字化け修正）</title>
+
+  <style>
+    :root{
+      --bg1:#fff7fb;
+      --bg2:#f2f7ff;
+      --card:#ffffff;
+      --text:#111;
+      --muted:#5f6470;
+      --line:#e8e7ef;
+      --shadow: 0 18px 60px rgba(20, 20, 35, .08);
+      --shadow2: 0 10px 28px rgba(20, 20, 35, .08);
+      --radius: 22px;
+
+      /* 追加：目立たせ用アクセント */
+      --accent1:#ff4fa3;
+      --accent2:#6b7cff;
+      --accentGlow: rgba(255, 79, 163, .18);
+      --accentGlow2: rgba(107, 124, 255, .20);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans JP", sans-serif;
+      color: var(--text);
+      background: radial-gradient(1200px 800px at 10% 10%, var(--bg1), transparent 60%),
+                  radial-gradient(1200px 800px at 90% 20%, var(--bg2), transparent 60%),
+                  linear-gradient(180deg, #ffffff, #fbfbff);
+      min-height: 100vh;
+    }
+
+    .wrap{
+      min-height: 100vh;
+      display:flex;
+      align-items: stretch;
+      justify-content: center;
+      padding: 36px 18px;
+    }
+
+    .card{
+      width: min(1100px, 100%);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 26px;
+      display:flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header{
+      display:flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 8px;
+    }
+
+    h1{
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: .2px;
+    }
+    .sub{
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1.2fr .8fr;
+      gap: 14px;
+    }
+
+    .panel{
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: var(--shadow2);
+      background: linear-gradient(180deg, #ffffff, #fcfcff);
+    }
+
+    .label{
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    /* ★アップロードを目立たせ：枠をアクセント化 + ふわっと */
+    .drop{
+      border: 2px dashed rgba(107,124,255,.55);
+      border-radius: 18px;
+      padding: 18px;
+      background: radial-gradient(800px 160px at 10% 0%, rgba(255,79,163,.10), transparent 60%),
+                  radial-gradient(800px 160px at 90% 0%, rgba(107,124,255,.12), transparent 60%),
+                  linear-gradient(180deg, #ffffff, #fdf7ff);
+      box-shadow: 0 10px 28px rgba(107,124,255,.08);
+      transition: transform .08s ease, border-color .08s ease, box-shadow .08s ease;
+    }
+    .drop.dragover{
+      border-color: rgba(255,79,163,.75);
+      box-shadow: 0 0 0 6px var(--accentGlow2), 0 14px 34px rgba(107,124,255,.12);
+      transform: translateY(-1px);
+    }
+
+    input[type="file"]{
+      width: 100%;
+      font-size: 14px;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background:#fff;
+    }
+
+    input[type="text"]{
+      width: 100%;
+      font-size: 16px;
+      padding: 14px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background:#fff;
+      outline: none;
+    }
+    input[type="text"]:focus{
+      border-color:#b6a7ff;
+      box-shadow: 0 0 0 4px rgba(182,167,255,.18);
+    }
+
+    .hint{
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+      line-height: 1.6;
+    }
+
+    .actions{
+      display:flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    /* ★DLボタンを目立たせ：濃いグラデ + 光彩 + 大きめ */
+    button{
+      appearance:none;
+      border: 0;
+      cursor: pointer;
+      padding: 16px 18px;
+      border-radius: 18px;
+      font-weight: 900;
+      font-size: 15px;
+      letter-spacing: .3px;
+      color:#fff;
+      background: linear-gradient(135deg, var(--accent1), var(--accent2));
+      box-shadow:
+        0 14px 34px rgba(107,124,255,.22),
+        0 10px 26px rgba(255,79,163,.18);
+      transition: transform .08s ease, filter .08s ease, opacity .08s ease;
+    }
+    button:hover{
+      transform: translateY(-1px);
+      filter: brightness(1.02);
+    }
+    button:disabled{
+      opacity:.45;
+      cursor:not-allowed;
+      transform:none;
+      filter:none;
+    }
+
+    .log{
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px 16px;
+      background: #fff;
+      color: #222;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .ok { color: #0a7; font-weight: 800; }
+    .warn { color: #b70; font-weight: 800; }
+    .err { color: #c00; font-weight: 800; }
+
+    .footerNote{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    /* 複数時の一覧UI */
+    .fileList{
+      margin-top: 12px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .fileRow{
+      display: grid;
+      grid-template-columns: 84px 1fr 300px;
+      gap: 12px;
+      align-items: center;
+      padding: 12px 14px;
+      border-top: 1px solid var(--line);
+    }
+    .fileRow:first-child{ border-top: 0; }
+    .badge{
+      font-weight: 900;
+      letter-spacing: .2px;
+      color:#2a2a3a;
+      background: linear-gradient(135deg, #ffe5f2, #e2e9ff);
+      border: 1px solid #efeefe;
+      padding: 8px 10px;
+      border-radius: 14px;
+      text-align: center;
+      width: fit-content;
+      min-width: 72px;
+      box-shadow: 0 10px 18px rgba(116,84,255,.08);
+    }
+    .fileMeta{
+      display:flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .fileName{
+      font-size: 13px;
+      color: #222;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fileSub{
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .outInput{
+      display:flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .outInput input[type="text"]{
+      padding: 10px 12px;
+      font-size: 14px;
+      border-radius: 14px;
+    }
+    .ext{
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 800;
+    }
+
+    /* ★右下クレジット（上品・極小） */
+    .credit{
+      position: fixed;
+      right: 14px;
+      bottom: 10px;
+      font-size: 10px;
+      letter-spacing: .2px;
+      color: rgba(17,17,17,.55);
+      background: rgba(255,255,255,.65);
+      border: 1px solid rgba(232,231,239,.75);
+      padding: 6px 8px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 10px 20px rgba(20,20,35,.06);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    @media (max-width: 980px){
+      .fileRow{
+        grid-template-columns: 78px 1fr;
+        grid-auto-rows: auto;
+      }
+      .outInput{
+        grid-column: 1 / -1;
+      }
+      .credit{ right: 10px; bottom: 8px; }
+    }
+
+    @media (max-width: 860px){
+      .grid{ grid-template-columns: 1fr; }
+      .card{ padding: 18px; }
+      h1{ font-size: 20px; }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- 右下クレジット -->
+  <div class="credit" aria-hidden="true">watagood · miyu.watanabe</div>
+
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <h1>AMC CSV → Excel（文字化け修正）</h1>
+        <p class="sub">
+          外部ライブラリなし・ローカル処理のみ。CSVをExcelで開ける <span class="mono">.xls</span>（HTMLテーブル）に変換します。<br>
+          ※Excelで「形式が一致しない」警告が出たら <b>OK</b> で開けます。
+        </p>
+      </header>
+
+      <div class="grid">
+        <section class="panel">
+          <div class="label">CSVアップロード（複数OK）</div>
+
+          <div id="drop" class="drop">
+            <input id="files" type="file" multiple accept=".csv,text/csv,.tsv,text/tab-separated-values" />
+            <div class="hint">
+              ドラッグ＆ドロップでもOK。Shift/CTRLで複数選択。<br>
+              文字コード/区切り文字は自動推定します。
+            </div>
+          </div>
+
+          <div id="fileInfo" class="hint"></div>
+        </section>
+
+        <section class="panel">
+          <div class="label">出力名のデフォルト（複数時は各行で編集できます）</div>
+          <input id="defaultName" type="text" value="amc_report" placeholder="amc_report" />
+          <div class="hint">
+            1ファイル：<span class="mono">入力名.xls</span><br>
+            複数ファイル：<span class="mono">入力名_01.xls, _02.xls ...</span>（未編集行だけ追従）
+          </div>
+        </section>
+      </div>
+
+      <div id="namePanel" class="panel" style="display:none;">
+        <div class="label">ファイル別の出力名（ここで個別設定）</div>
+        <div id="fileList" class="fileList"></div>
+        <div class="hint">※出力名は元ファイル名を使いません。ここに入力した名前で保存されます。</div>
+      </div>
+
+      <div class="actions">
+        <button id="convert" disabled>Excelに変換してダウンロード</button>
+      </div>
+
+      <div id="log" class="log">ファイルを選ぶと変換できます。</div>
+
+      <div class="footerNote">
+        ヒント：複数DLが止まる場合は、Chromeの通知で「複数ファイルの自動ダウンロードを許可」を選んでください。
+      </div>
+    </div>
+  </div>
+
+<script>
+  const elFiles = document.getElementById('files');
+  const elConvert = document.getElementById('convert');
+  const elLog = document.getElementById('log');
+  const elDefaultName = document.getElementById('defaultName');
+  const elFileInfo = document.getElementById('fileInfo');
+  const elDrop = document.getElementById('drop');
+
+  const elNamePanel = document.getElementById('namePanel');
+  const elFileList = document.getElementById('fileList');
+
+  // 状態管理（編集保持）
+  // fileNameStates[i] = { name: string, dirty: boolean }
+  let fileNameStates = [];
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
+  }
+  function setLog(html) { elLog.innerHTML = html; }
+
+  function safeBaseName(name){
+    const trimmed = (name || "").trim() || "amc_report";
+    return trimmed.replace(/[\\/:*?"<>|]/g, "_");
+  }
+
+  // ①②③…
+  function circledNumber(n){
+    const base = ["①","②","③","④","⑤","⑥","⑦","⑧","⑨","⑩","⑪","⑫","⑬","⑭","⑮","⑯","⑰","⑱","⑲","⑳"];
+    if (n >= 1 && n <= 20) return base[n-1];
+    return `#${n}`;
+  }
+
+  // Drag & Drop
+  ["dragenter","dragover"].forEach(evt=>{
+    elDrop.addEventListener(evt, (e)=>{
+      e.preventDefault();
+      e.stopPropagation();
+      elDrop.classList.add("dragover");
+    });
+  });
+  ["dragleave","drop"].forEach(evt=>{
+    elDrop.addEventListener(evt, (e)=>{
+      e.preventDefault();
+      e.stopPropagation();
+      elDrop.classList.remove("dragover");
+    });
+  });
+  elDrop.addEventListener("drop", (e)=>{
+    const files = e.dataTransfer.files;
+    if (files && files.length){
+      elFiles.files = files;
+      onFilesChanged();
+    }
+  });
+
+  function buildDefaultNameForIndex(base, idx, total){
+    const suffix = total > 1 ? `_${String(idx+1).padStart(2,"0")}` : "";
+    return `${base}${suffix}`;
+  }
+
+  function renderPerFileNameInputs(files){
+    elFileList.innerHTML = "";
+    const total = files.length;
+
+    for (let i=0; i<total; i++){
+      const f = files[i];
+
+      const row = document.createElement("div");
+      row.className = "fileRow";
+      row.innerHTML = `
+        <div class="badge">${circledNumber(i+1)} ファイル</div>
+        <div class="fileMeta">
+          <div class="fileName" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</div>
+          <div class="fileSub">${Math.round(f.size/1024).toLocaleString()} KB</div>
+        </div>
+        <div class="outInput">
+          <input type="text" class="perName" data-idx="${i}" value="${escapeHtml(fileNameStates[i]?.name || "")}" />
+          <span class="ext">.xls</span>
+        </div>
+      `;
+      elFileList.appendChild(row);
+    }
+
+    // 入力イベント：編集したらdirty=true
+    [...document.querySelectorAll(".perName")].forEach(inp=>{
+      inp.addEventListener("input", (e)=>{
+        const idx = Number(e.target.dataset.idx);
+        fileNameStates[idx].name = e.target.value;
+        fileNameStates[idx].dirty = true;
+      });
+      inp.addEventListener("blur", (e)=>{
+        const idx = Number(e.target.dataset.idx);
+        const fixed = safeBaseName(e.target.value);
+        fileNameStates[idx].name = fixed;
+        e.target.value = fixed;
+      });
+    });
+
+    elNamePanel.style.display = "block";
+  }
+
+  function onFilesChanged(){
+    const files = [...(elFiles.files || [])];
+    elConvert.disabled = files.length === 0;
+
+    if (!files.length){
+      elFileInfo.textContent = "";
+      elNamePanel.style.display = "none";
+      fileNameStates = [];
+      setLog("ファイルを選ぶと変換できます。");
+      return;
+    }
+
+    elFileInfo.innerHTML = `<span class="ok">選択:</span> ${files.length}ファイル`;
+
+    // 初期化：全部未編集（dirty=false）
+    const base = safeBaseName(elDefaultName.value);
+    fileNameStates = files.map((_, i) => ({
+      name: buildDefaultNameForIndex(base, i, files.length),
+      dirty: false
+    }));
+
+    renderPerFileNameInputs(files);
+    setLog(`<span class="ok">準備OK</span>：各ファイルの出力名を必要なら編集して、ボタンを押してね。`);
+  }
+
+  elFiles.addEventListener('change', onFilesChanged);
+
+  // デフォ名を変えても編集内容保持：dirty=false の行だけ更新
+  elDefaultName.addEventListener('input', () => {
+    const files = [...(elFiles.files || [])];
+    if (!files.length) return;
+
+    const newBase = safeBaseName(elDefaultName.value);
+    const total = files.length;
+
+    for (let i=0; i<total; i++){
+      if (!fileNameStates[i].dirty){
+        fileNameStates[i].name = buildDefaultNameForIndex(newBase, i, total);
+      }
+    }
+
+    // 入力欄へ反映（編集済みは保持されたまま）
+    [...document.querySelectorAll(".perName")].forEach(inp=>{
+      const idx = Number(inp.dataset.idx);
+      inp.value = fileNameStates[idx].name;
+    });
+  });
+
+  // 文字コード推定（UTF-8優先→SJIS）
+  function looksLikeUtf8(uint8) {
+    try {
+      new TextDecoder("utf-8", { fatal: true }).decode(uint8);
+      return true;
+    } catch { return false; }
+  }
+  function decodeAuto(uint8) {
+    if (looksLikeUtf8(uint8)) return new TextDecoder("utf-8").decode(uint8);
+    try { return new TextDecoder("shift_jis").decode(uint8); }
+    catch { return new TextDecoder("utf-8").decode(uint8); }
+  }
+
+  // 区切り文字推定（カンマ/タブ）
+  function detectDelimiter(sampleText) {
+    const lines = sampleText.split(/\r\n|\n/).slice(0, 8).join("\n");
+    const comma = (lines.match(/,/g) || []).length;
+    const tab = (lines.match(/\t/g) || []).length;
+    return (tab > comma) ? "\t" : ",";
+  }
+
+  // クォート対応パーサ
+  function parseDelimited(text, delimiter) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+
+      if (inQuotes) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else { inQuotes = false; }
+        } else {
+          field += c;
+        }
+        continue;
+      }
+
+      if (c === '"') { inQuotes = true; continue; }
+
+      if (c === delimiter) {
+        row.push(field); field = ""; continue;
+      }
+
+      if (c === "\r") {
+        if (text[i + 1] === "\n") i++;
+        row.push(field); rows.push(row);
+        row = []; field = ""; continue;
+      }
+
+      if (c === "\n") {
+        row.push(field); rows.push(row);
+        row = []; field = ""; continue;
+      }
+
+      field += c;
+    }
+
+    row.push(field);
+    rows.push(row);
+
+    return rows.filter(r => r.some(v => String(v).trim() !== ""));
+  }
+
+  // Excelで文字列扱い寄せ（桁落ち防止）
+  function aoaToExcelHtml(aoa) {
+    const esc = (v) => escapeHtml(v ?? "");
+    const trs = aoa.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("");
+
+    return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    td { mso-number-format:"\\@"; }
+  </style>
+</head>
+<body>
+<table border="1">
+${trs}
+</table>
+</body>
+</html>`;
+  }
+
+  function downloadXls(html, filenameBase) {
+    const base = safeBaseName(filenameBase);
+    const blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = base.endsWith(".xls") ? base : `${base}.xls`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function sleep(ms){ return new Promise(r=>setTimeout(r, ms)); }
+
+  function getPerFileNames(total){
+    [...document.querySelectorAll(".perName")].forEach(inp=>{
+      const idx = Number(inp.dataset.idx);
+      fileNameStates[idx].name = inp.value;
+    });
+
+    const names = fileNameStates.slice(0, total).map(s => safeBaseName(s.name));
+
+    for (let i=0; i<names.length; i++){
+      if (!names[i]) names[i] = `amc_report_${String(i+1).padStart(2,"0")}`;
+    }
+
+    const seen = new Map();
+    for (let i=0; i<names.length; i++){
+      const n = names[i];
+      const c = seen.get(n) || 0;
+      if (c === 0) seen.set(n, 1);
+      else {
+        seen.set(n, c+1);
+        names[i] = `${n}_${String(c+1).padStart(2,"0")}`;
+      }
+    }
+
+    return names;
+  }
+
+  async function convertOneFile(file, outNameBase){
+    const ab = await file.arrayBuffer();
+    const uint8 = new Uint8Array(ab);
+    const text = decodeAuto(uint8);
+
+    const delimiter = detectDelimiter(text.slice(0, 8000));
+    const aoa = parseDelimited(text, delimiter);
+    const html = aoaToExcelHtml(aoa);
+
+    downloadXls(html, outNameBase);
+
+    return {
+      ok: true,
+      out: `${safeBaseName(outNameBase)}.xls`,
+      rows: aoa.length,
+      cols: Math.max(0, ...aoa.map(r=>r.length)),
+      delim: (delimiter === "\t" ? "TAB" : delimiter),
+    };
+  }
+
+  elConvert.addEventListener('click', async () => {
+    const files = [...(elFiles.files || [])];
+    if (!files.length) return;
+
+    const names = getPerFileNames(files.length);
+
+    elConvert.disabled = true;
+    setLog(`<span class="warn">変換中…</span>（${files.length}ファイル）`);
+
+    const results = [];
+    for (let i=0; i<files.length; i++){
+      try{
+        const res = await convertOneFile(files[i], names[i]);
+        results.push(res);
+        await sleep(250);
+      } catch(e){
+        results.push({ ok:false, error: String(e?.message || e), out: `${names[i]}.xls` });
+      }
+      setLog(`<span class="warn">変換中…</span> ${i+1}/${files.length}`);
+    }
+
+    const okCount = results.filter(r=>r.ok).length;
+    const ngCount = results.length - okCount;
+
+    const list = results.map((r)=>{
+      if(r.ok){
+        return `<li><span class="ok">✓</span> ${escapeHtml(r.out)} <span class="mono" style="color:#666;">(rows:${r.rows} / cols:${r.cols} / delim:${r.delim})</span></li>`;
+      }
+      return `<li><span class="err">✗</span> ${escapeHtml(r.out)} <span class="mono" style="color:#666;">${escapeHtml(r.error || "unknown error")}</span></li>`;
+    }).join("");
+
+    setLog(
+      `<div><span class="ok">完了: ${okCount}件成功</span>${ngCount ? ` / <span class="err">${ngCount}件失敗</span>` : ""}</div>` +
+      `<ul>${list}</ul>` +
+      `<div class="hint">※Excelで警告が出たら「OK」で開けます。</div>`
+    );
+
+    elConvert.disabled = false;
+  });
+</script>
+</body>
+</html>
